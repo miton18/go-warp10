@@ -3,6 +3,7 @@ package base
 import (
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -283,8 +284,10 @@ func getVal(i any) string {
 	switch n := i.(type) {
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		return fmt.Sprintf("%d", n)
-	case float32, float64:
-		return fmt.Sprintf("%g", n)
+	case float32:
+		return formatDouble(float64(n), 32)
+	case float64:
+		return formatDouble(n, 64)
 	case string:
 		return "'" + escapeString(n) + "'"
 	case fmt.Stringer:
@@ -292,6 +295,27 @@ func getVal(i any) string {
 	default:
 		return "'" + escapeString(fmt.Sprint(n)) + "'"
 	}
+}
+
+// formatDouble writes a float so that Warp 10 always reads a DOUBLE: "%g"
+// writes 100.0 as "100", which Warp 10 stores as a LONG, so a GTS would switch
+// type between points. NaN and infinities use Java's spelling.
+func formatDouble(f float64, bitSize int) string {
+	switch {
+	case math.IsNaN(f):
+		return "NaN"
+	case math.IsInf(f, 1):
+		return "Infinity"
+	case math.IsInf(f, -1):
+		return "-Infinity"
+	}
+
+	s := strconv.FormatFloat(f, 'g', -1, bitSize)
+	if !strings.ContainsAny(s, ".eE") {
+		s += ".0"
+	}
+
+	return s
 }
 
 func formatLabels(labels Labels) string {
