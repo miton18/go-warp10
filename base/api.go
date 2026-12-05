@@ -3,8 +3,6 @@ package base
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -27,18 +25,10 @@ func (c *Client) Exec(ctx context.Context, warpScript string) (*ExecResult, erro
 	if err != nil {
 		return execRes, err
 	}
+	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-
-		if errMsg := execRes.ErrorMessage(); errMsg != "" {
-			return execRes, errors.New(errMsg)
-		}
-
-		if body, err := io.ReadAll(res.Body); err == nil {
-			return execRes, errors.New(string(body))
-		}
-
-		return execRes, fmt.Errorf("received status code '%s'", res.Status)
+		return execRes, c.responseError(res)
 	}
 
 	bts, err := io.ReadAll(res.Body)
@@ -48,7 +38,7 @@ func (c *Client) Exec(ctx context.Context, warpScript string) (*ExecResult, erro
 
 	execRes.raw = bts
 
-	return execRes, res.Body.Close()
+	return execRes, nil
 }
 
 type ExecResult struct {
@@ -132,17 +122,18 @@ func (c *Client) Find(selector Selector) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusOK {
+		return nil, c.responseError(res)
+	}
 
 	bts, err := io.ReadAll(res.Body)
 	if err != nil {
 		return nil, err
 	}
 
-	if res.StatusCode != http.StatusOK {
-		return nil, errors.New(string(bts))
-	}
-
-	return bts, res.Body.Close()
+	return bts, nil
 }
 
 // Update execute a WarpScript on the backend, returning resultat as byte array
@@ -163,17 +154,17 @@ func (c *Client) Update(gts GTSList) error {
 	if err != nil {
 		return err
 	}
+	defer res.Body.Close()
 
-	bts, err := io.ReadAll(res.Body)
-	if err != nil {
+	if res.StatusCode != http.StatusOK {
+		return c.responseError(res)
+	}
+
+	if _, err := io.Copy(io.Discard, res.Body); err != nil {
 		return err
 	}
 
-	if res.StatusCode != http.StatusOK {
-		return errors.New(string(bts))
-	}
-
-	return res.Body.Close()
+	return nil
 }
 
 // Meta execute a WarpScript on the backend, returning resultat as byte array
@@ -195,17 +186,17 @@ func (c *Client) Meta(gtsList GTSList) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer res.Body.Close()
 
-	bts, err := io.ReadAll(res.Body)
-	if err != nil {
+	if res.StatusCode != http.StatusOK {
+		return nil, c.responseError(res)
+	}
+
+	if _, err := io.Copy(io.Discard, res.Body); err != nil {
 		return nil, err
 	}
 
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("headers: %+v\nBody: %+v", res.Header, string(bts))
-	}
-
-	return nil, res.Body.Close()
+	return nil, nil
 }
 
 // Fetch execute a WarpScript on the backend, returning resultat as byte array
@@ -232,17 +223,13 @@ func (c *Client) Fetch(selector Selector, start time.Time, stop time.Time) ([]by
 	if err != nil {
 		return nil, err
 	}
-
-	bts, err := io.ReadAll(res.Body)
-	if err != nil {
-		return nil, err
-	}
+	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return nil, errors.New(string(bts))
+		return nil, c.responseError(res)
 	}
 
-	err = res.Body.Close()
+	bts, err := io.ReadAll(res.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -278,17 +265,17 @@ func (c *Client) Delete(selector Selector, start time.Time, stop time.Time) ([]b
 	if err != nil {
 		return nil, err
 	}
+	defer res.Body.Close()
 
-	bts, err := io.ReadAll(res.Body)
-	if err != nil {
+	if res.StatusCode != http.StatusOK {
+		return nil, c.responseError(res)
+	}
+
+	if _, err := io.Copy(io.Discard, res.Body); err != nil {
 		return nil, err
 	}
 
-	if res.StatusCode != http.StatusOK {
-		return nil, errors.New(string(bts))
-	}
-
-	return nil, res.Body.Close()
+	return nil, nil
 }
 
 func needReadAccess(req *http.Request, c *Client) error {
