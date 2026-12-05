@@ -179,7 +179,7 @@ func (c *Client) Update(gts GTSList) error {
 // Meta execute a WarpScript on the backend, returning resultat as byte array
 // Enhance parse response
 func (c *Client) Meta(gtsList GTSList) ([]byte, error) {
-	r := strings.NewReader(gtsList.SensisionSelectors(true))
+	r := strings.NewReader(gtsList.metaLines())
 
 	req, err := http.NewRequest("POST", c.Host+c.MetaPath, r)
 	if err != nil {

@@ -154,7 +154,11 @@ func parseSensisionLine(in string) (int64, float64, float64, float64, string, La
 		return ts, lat, long, alt, c, l, a, v, err
 	}
 
-	c = classLabelsAttributes[0]
+	c, err = unescape(classLabelsAttributes[0])
+	if err != nil {
+		err = errors.New("cannot decode class " + classLabelsAttributes[0])
+		return ts, lat, long, alt, c, l, a, v, err
+	}
 	classLabelsAttributes[1] = strings.TrimSuffix(classLabelsAttributes[1], "}")
 
 	// contains labels
@@ -172,11 +176,18 @@ func parseSensisionLine(in string) (int64, float64, float64, float64, string, La
 				err = errors.New("cannot parse " + labelPair + " as valid key and value label")
 				return ts, lat, long, alt, c, l, a, v, err
 			}
-			l[keyVal[0]] = keyVal[1]
+			key, kErr := unescape(keyVal[0])
+			val, vErr := unescape(keyVal[1])
+			if kErr != nil || vErr != nil {
+				err = errors.New("cannot decode label " + labelPair)
+				return ts, lat, long, alt, c, l, a, v, err
+			}
+			l[key] = val
 		}
 	}
 
 	vStr := strings.Join(g[2:], " ")
+	quoted := len(vStr) >= 2 && vStr[0] == '\'' && vStr[len(vStr)-1] == '\''
 	vStr = strings.Trim(vStr, "'")
 
 	if len(vStr) == 0 {
@@ -190,6 +201,13 @@ func parseSensisionLine(in string) (int64, float64, float64, float64, string, La
 		v = vInt
 	} else if vInt, err := strconv.ParseInt(vStr, 10, 64); err == nil {
 		v = vInt
+	} else if quoted {
+		s, uErr := unescape(vStr)
+		if uErr != nil {
+			err = errors.New("cannot decode string value " + vStr)
+			return ts, lat, long, alt, c, l, a, v, err
+		}
+		v = s
 	} else {
 		v = vStr
 	}
@@ -218,7 +236,7 @@ func (gtsList GTSList) SensisionSelectors(withAttributes bool) string {
 // Sensision return the sensision format of the GTS
 func (gts *GTS) Sensision() string {
 	s := ""
-	static := gts.SensisionSelector(false)
+	static := escapeName(gts.ClassName) + formatExactPairs(gts.Labels)
 
 	for _, dps := range gts.Values {
 		l := len(dps)
@@ -268,11 +286,11 @@ func getVal(i any) string {
 	case float32, float64:
 		return fmt.Sprintf("%g", n)
 	case string:
-		return fmt.Sprintf("'%s'", n)
+		return "'" + escapeString(n) + "'"
 	case fmt.Stringer:
-		return fmt.Sprintf("'%s'", n.String())
+		return "'" + escapeString(n.String()) + "'"
 	default:
-		return fmt.Sprintf("'%v'", n)
+		return "'" + escapeString(fmt.Sprint(n)) + "'"
 	}
 }
 
@@ -292,6 +310,39 @@ func formatLabels(labels Labels) string {
 		s += strings.Join(pairs, ",")
 	}
 	return s + "}"
+}
+
+// formatExactPairs writes percent-encoded key=value pairs as stored, for
+// update and meta payloads: unlike selectors, a value starting with '=' or '~'
+// is data, not an operator.
+func formatExactPairs(pairs map[string]string) string {
+	keys := make([]string, 0, len(pairs))
+	for k := range pairs {
+		keys = append(keys, k)
+	}
+
+	sort.Strings(keys)
+
+	s := "{"
+	for i, k := range keys {
+		if i > 0 {
+			s += ","
+		}
+
+		s += escapeName(k) + "=" + escapeName(pairs[k])
+	}
+
+	return s + "}"
+}
+
+// metaLines returns the /meta payload: one class{labels}{attributes} line per GTS.
+func (gtsList GTSList) metaLines() string {
+	s := ""
+	for _, gts := range gtsList {
+		s += escapeName(gts.ClassName) + formatExactPairs(gts.Labels) + formatExactPairs(gts.Attributes) + "\n"
+	}
+
+	return s
 }
 
 func formatAttributes(attrs Attributes) string {
