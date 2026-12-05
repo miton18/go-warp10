@@ -227,16 +227,23 @@ func (gts *GTS) SensisionSelector(withAttributes bool) string {
 
 // SensisionSelectors return the GTSList selectors (class + labels (+ attributes) )
 func (gtsList GTSList) SensisionSelectors(withAttributes bool) string {
-	s := ""
+	var b strings.Builder
 	for _, gts := range gtsList {
-		s += gts.SensisionSelector(withAttributes) + "\n"
+		b.WriteString(gts.SensisionSelector(withAttributes))
+		b.WriteByte('\n')
 	}
-	return s
+	return b.String()
 }
 
 // Sensision return the sensision format of the GTS
 func (gts *GTS) Sensision() string {
-	s := ""
+	var b strings.Builder
+	gts.writeSensision(&b)
+	return b.String()
+}
+
+// writeSensision appends one input format line per datapoint to b.
+func (gts *GTS) writeSensision(b *strings.Builder) {
 	static := escapeName(gts.ClassName) + formatExactPairs(gts.Labels)
 
 	for _, dps := range gts.Values {
@@ -245,39 +252,35 @@ func (gts *GTS) Sensision() string {
 			continue
 		}
 
-		ts := ""
-		lat := ""
-		lng := ""
-		alt := ""
-		val := getVal(dps[l-1])
-
 		if l >= 2 {
-			ts = fmt.Sprintf("%v", dps[0])
+			fmt.Fprint(b, dps[0])
 		}
+		b.WriteByte('/')
 		if l >= 4 {
-			lat = fmt.Sprintf("%v", dps[1])
-			lng = fmt.Sprintf("%v", dps[2])
+			fmt.Fprint(b, dps[1])
+			b.WriteByte(':')
+			fmt.Fprint(b, dps[2])
 		}
+		b.WriteByte('/')
 		if l == 5 {
-			alt = fmt.Sprintf("%v", dps[3])
+			fmt.Fprint(b, dps[3])
 		}
-
-		if lat != "" && lng != "" {
-			s += fmt.Sprintf("%s/%s:%s/%s %s %s\n", ts, lat, lng, alt, static, val)
-		} else {
-			s += fmt.Sprintf("%s//%s %s %s\n", ts, alt, static, val)
-		}
+		b.WriteByte(' ')
+		b.WriteString(static)
+		b.WriteByte(' ')
+		b.WriteString(getVal(dps[l-1]))
+		b.WriteByte('\n')
 	}
-	return s
 }
 
 // Sensision return the sensision format of all GTS
 func (gtsList GTSList) Sensision() string {
-	s := ""
+	var b strings.Builder
 	for _, gts := range gtsList {
-		s += gts.Sensision() + "\n"
+		gts.writeSensision(&b)
+		b.WriteByte('\n')
 	}
-	return s
+	return b.String()
 }
 
 func getVal(i any) string {
@@ -347,26 +350,33 @@ func formatExactPairs(pairs map[string]string) string {
 
 	sort.Strings(keys)
 
-	s := "{"
+	var b strings.Builder
+	b.WriteByte('{')
 	for i, k := range keys {
 		if i > 0 {
-			s += ","
+			b.WriteByte(',')
 		}
 
-		s += escapeName(k) + "=" + escapeName(pairs[k])
+		b.WriteString(escapeName(k))
+		b.WriteByte('=')
+		b.WriteString(escapeName(pairs[k]))
 	}
+	b.WriteByte('}')
 
-	return s + "}"
+	return b.String()
 }
 
 // metaLines returns the /meta payload: one class{labels}{attributes} line per GTS.
 func (gtsList GTSList) metaLines() string {
-	s := ""
+	var b strings.Builder
 	for _, gts := range gtsList {
-		s += escapeName(gts.ClassName) + formatExactPairs(gts.Labels) + formatExactPairs(gts.Attributes) + "\n"
+		b.WriteString(escapeName(gts.ClassName))
+		b.WriteString(formatExactPairs(gts.Labels))
+		b.WriteString(formatExactPairs(gts.Attributes))
+		b.WriteByte('\n')
 	}
 
-	return s
+	return b.String()
 }
 
 func formatAttributes(attrs Attributes) string {
